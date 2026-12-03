@@ -156,7 +156,7 @@ class AiSeg2Client:
         # 料金単価
         unit_prices: Dict[str, Dict[int, float]] = {}
         rows = root.xpath('//div[starts-with(@id, "table_wrapper5")]//tr[td]')
-        # _LOGGER.warning("price rows: %d", len(rows))
+        _LOGGER.warning("price rows: %d", len(rows))
         # _LOGGER.warning("wrapper ids: %s", root.xpath('//div[starts-with(@id, "table_wrapper")]/@id'))
         for tr in rows:
             labels = tr.xpath('./td[contains(@class, "text_center")][1]/text()')
@@ -179,14 +179,15 @@ class AiSeg2Client:
                     if texts:
                         unit_prices[label][int(m.group(1))] = _to_float(texts[0])
 
-        # 従量電灯タイプ: 概算単価が input に入っている
-        if not unit_prices:
+        # 従量電灯タイプ: table_wrapper2 があるときだけ
+        if root.xpath('//div[@id="table_wrapper2"]'):
             pvals = root.xpath(
                 '//div[@id="table_wrapper2"]//input[contains(@class, "input_price")]/@value'
             )
             if len(pvals) >= 2:
                 unit_prices["全日"] = {1: _to_float(f"{pvals[0]}.{pvals[1]}")}
 
+        _LOGGER.warning("unit_prices=%s base=%s", unit_prices, base_price)
         return {"base_price": base_price, "unit_prices": unit_prices}
 
     async def fetch_circuit_catalog(self) -> List[Dict[str, str]]:
