@@ -140,6 +140,42 @@ class AiSeg2Client:
             ),
         }
 
+    async def fetch_price_settings(self) -> Dict[str, Any]:
+        """電気料金設定ページから基本料金と単価を1回で取得する。"""
+        await self._ensure_client()
+        r = await self._client.get("/page/setting/initial/71112")
+        r.raise_for_status()
+        root = html.fromstring(r.content)
+
+        # 基本料金（整数部と小数部の2つの入力欄）
+        vals = root.xpath('//div[@id="table_wrapper3"]//input/@value')
+        base_price = _to_float(f"{vals[0]}.{vals[1]}") if len(vals) >= 2 else None
+
+        # 料金単価
+        unit_prices: Dict[str, Dict[int, float]] = {}
+        rows = root.xpath('//div[@id="table_wrapper5_2"]//tr[contains(@class, "row_data")]')
+        for tr in rows:
+            labels = tr.xpath('./td[contains(@class, "text_center")][1]/text()')
+            if not labels:
+                continue
+            label = labels[0].strip()
+            unit_prices[label] = {}
+
+            icons = tr.xpath(
+                './/td[contains(@class, "info_tanka_wrapper")]//span[contains(@class, "icolor")]'
+            )
+            for icon in icons:
+                for c in (icon.get("class") or "").split():
+                    m = re.fullmatch(r"ic_tanka(\d+)", c)
+                        continue
+                    texts = icon.xpath(
+                        './following-sibling::span[contains(@class, "istring")][1]/text()'
+                    )
+                    if texts:
+                        unit_prices[label][int(m.group(1))] = _to_float(texts[0])
+
+        return {"base_price": base_price, "unit_prices": unit_prices}
+
     async def fetch_circuit_catalog(self) -> List[Dict[str, str]]:
         """Fetch list of available circuits."""
         await self._ensure_client()
@@ -186,6 +222,8 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
         """Initialize the data update coordinator."""
         self.client = client
         self.circuits: List[Dict[str, str]] = []
+        self.price_settings: Dict[str, Any] = {}
+        self._price_fetched_at: Optional[datetime] = None
 
         super().__init__(
             hass,
@@ -235,6 +273,21 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
             totals = await self._fetch_with_retry(self.client.fetch_totals, "fetch total energy values")
             _LOGGER.debug("Total energy values: %s", totals)
 
+            # 料金設定は1日1回だけ取得する（失敗時は前回値を使う）
+            now_utc = datetime.now(timezone.utc)
+            if (
+                not self.price_settings
+                or self._price_fetched_at is None
+                or now_utc - self._price_fetched_at > timedelta(days=1)
+            ):
+                try:
+                    self.price_settings = await self._fetch_with_retry(
+                        self.client.fetch_price_settings, "fetch price settings"
+                    )
+                    self._price_fetched_at = now_utc
+                except Exception as err:
+                    _LOGGER.warning("Failed to fetch price settings: %s", err)
+
             # Fetch per-circuit values
             circuit_data = {}
             for circuit in self.circuits:
@@ -263,6 +316,8 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
 
             result = {
                 "totals": totals,
+                "unit_prices": price_settings.get("unit_prices", {}),
+                "base_price": price_settings.get("base_price"),
                 "circuits": circuit_data,
                 "last_reset": last_reset.isoformat(),
                 "timestamp": now.isoformat(),
@@ -371,3 +426,5 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Reload config entry."""
     await async_unload_entry(hass, entry)
     await async_setup_entry(hass, entry)
+
+

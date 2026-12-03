@@ -36,6 +36,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         for cid, cdata in circuits.items():
             ents.append(CircuitEnergySensor(coordinator, entry, host, cid, cdata["name"]))
 
+    # 電気料金単価
+    if coordinator.data:
+        for i, (label, nums) in enumerate(coordinator.data.get("unit_prices", {}).items(), start=1):
+            for n in nums:
+                ents.append(UnitPriceSensor(coordinator, entry, host, label, n, i))
+
+    # 基本料金
+    if coordinator.data and coordinator.data.get("base_price") is not None:
+        ents.append(BasePriceSensor(coordinator, entry, host))
+
     async_add_entities(ents)
 
 
@@ -100,3 +110,52 @@ class CircuitEnergySensor(_Base):
         if circuit_data:
             return float(circuit_data.get("kwh", 0))
         return None
+
+
+class UnitPriceSensor(CoordinatorEntity, SensorEntity):
+    _attr_native_unit_of_measurement = "JPY/kWh"
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, entry: ConfigEntry, host: str, row: int, label: str, n: int):
+        super().__init__(coordinator)
+        self._host = host
+        self._row = row
+        self._n = n
+        self._attr_name = f"電気料金単価（{label}{n}）"
+        self._attr_unique_id = f"{DOMAIN}-{host}-unit_price_{row}_{n}"
+        self.entity_id = f"sensor.aiseg2_bridge_unit_price_{row}_{n}"
+
+    @property
+    def device_info(self):
+        return {"identifiers": {(DOMAIN, f"{DOMAIN}-{self._host}")}}
+
+    @property
+    def native_value(self) -> Optional[float]:
+        if not self.coordinator.data:
+            return None
+        rows = list(self.coordinator.data.get("unit_prices", {}).values())
+        if self._row > len(rows):
+            return None
+        return rows[self._row - 1].get(self._n)
+
+
+class BasePriceSensor(CoordinatorEntity, SensorEntity):
+    _attr_native_unit_of_measurement = "JPY"
+    _attr_has_entity_name = True
+    _attr_name = "基本料金"
+
+    def __init__(self, coordinator, entry: ConfigEntry, host: str):
+        super().__init__(coordinator)
+        self._host = host
+        self._attr_unique_id = f"{DOMAIN}-{host}-base_price"
+        self.entity_id = "sensor.aiseg2_bridge_base_price"
+
+    @property
+    def device_info(self):
+        return {"identifiers": {(DOMAIN, f"{DOMAIN}-{self._host}")}}
+
+    @property
+    def native_value(self) -> Optional[float]:
+        if not self.coordinator.data:
+            return None
+        return self.coordinator.data.get("base_price")
