@@ -38,9 +38,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
     # 電気料金単価
     if coordinator.data:
-        for i, (label, nums) in enumerate(coordinator.data.get("unit_prices", {}).items(), start=1):
-            for n in nums:
-                ents.append(UnitPriceSensor(coordinator, entry, host, label, n, i))
+        unit_prices = coordinator.data.get("unit_prices", {})
+        for row, label in enumerate(unit_prices, start=1):
+            for n in unit_prices[label]:
+                ents.append(UnitPriceSensor(coordinator, entry, host, row, label, n))
 
     # 基本料金
     if coordinator.data and coordinator.data.get("base_price") is not None:
