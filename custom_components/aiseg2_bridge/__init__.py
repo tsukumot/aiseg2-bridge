@@ -167,6 +167,7 @@ class AiSeg2Client:
             for icon in icons:
                 for c in (icon.get("class") or "").split():
                     m = re.fullmatch(r"ic_tanka(\d+)", c)
+                    if not m:
                         continue
                     texts = icon.xpath(
                         './following-sibling::span[contains(@class, "istring")][1]/text()'
