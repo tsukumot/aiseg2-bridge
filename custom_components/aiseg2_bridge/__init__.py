@@ -315,6 +315,7 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
             now = datetime.now(jst)
             last_reset = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
+            price_settings = self.price_settings
             result = {
                 "totals": totals,
                 "unit_prices": price_settings.get("unit_prices", {}),
