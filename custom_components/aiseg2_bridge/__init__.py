@@ -147,15 +147,17 @@ class AiSeg2Client:
         r.raise_for_status()
         root = html.fromstring(r.content)
 
-        # 基本料金（整数部と小数部の2つの入力欄）
-        vals = root.xpath('//div[@id="table_wrapper3"]//input/@value')
+        # 基本料金（プランによって wrapper が 3 か 2）
+        vals = root.xpath(
+            '//div[@id="table_wrapper3" or @id="table_wrapper2"]//input[contains(@class, "input_cost")]/@value'
+        )
         base_price = _to_float(f"{vals[0]}.{vals[1]}") if len(vals) >= 2 else None
 
         # 料金単価
         unit_prices: Dict[str, Dict[int, float]] = {}
         rows = root.xpath('//div[starts-with(@id, "table_wrapper5")]//tr[td]')
-        _LOGGER.warning("price rows: %d", len(rows))
-        _LOGGER.warning("wrapper ids: %s", root.xpath('//div[starts-with(@id, "table_wrapper")]/@id'))
+        # _LOGGER.warning("price rows: %d", len(rows))
+        # _LOGGER.warning("wrapper ids: %s", root.xpath('//div[starts-with(@id, "table_wrapper")]/@id'))
         for tr in rows:
             labels = tr.xpath('./td[contains(@class, "text_center")][1]/text()')
             if not labels:
@@ -176,6 +178,14 @@ class AiSeg2Client:
                     )
                     if texts:
                         unit_prices[label][int(m.group(1))] = _to_float(texts[0])
+
+        # 従量電灯タイプ: 概算単価が input に入っている
+        if not unit_prices:
+            pvals = root.xpath(
+                '//div[@id="table_wrapper2"]//input[contains(@class, "input_price")]/@value'
+            )
+            if len(pvals) >= 2:
+                unit_prices["全日"] = {1: _to_float(f"{pvals[0]}.{pvals[1]}")}
 
         return {"base_price": base_price, "unit_prices": unit_prices}
 
