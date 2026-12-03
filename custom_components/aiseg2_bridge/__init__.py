@@ -155,7 +155,7 @@ class AiSeg2Client:
 
         # 料金単価
         unit_prices: Dict[str, Dict[int, float]] = {}
-        rows = root.xpath('//div[starts-with(@id, "table_wrapper5")]//tr[td]')
+        rows = root.xpath('//div[@id="table_wrapper5"]//tr[td]')
         _LOGGER.warning("price rows: %d", len(rows))
         # _LOGGER.warning("wrapper ids: %s", root.xpath('//div[starts-with(@id, "table_wrapper")]/@id'))
         for tr in rows:
