@@ -257,6 +257,7 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
         self,
         hass: HomeAssistant,
         client: AiSeg2Client,
+        power_interval: int,
         scan_interval: int,
     ) -> None:
         """Initialize the data update coordinator."""
@@ -264,6 +265,10 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
         self.circuits: List[Dict[str, str]] = []
         self.price_settings: Dict[str, Any] = {}
         self._price_fetched_at: Optional[datetime] = None
+        self._scan_interval = timedelta(seconds=scan_interval)
+        self._slow_fetched_at: Optional[datetime] = None
+        self._totals: Dict[str, float] = {}
+        self._circuit_data: Dict[str, Any] = {}
 
         super().__init__(
             hass,
@@ -300,6 +305,8 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
         _LOGGER.debug("Starting data fetch from AiSEG2 %s", self.client._cfg.host)
 
         try:
+            now_utc = datetime.now(timezone.utc)
+
             # Fetch circuits if not already cached
             if not self.circuits:
                 _LOGGER.debug("Fetching circuit catalog from %s", self.client._cfg.host)
@@ -308,15 +315,40 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 for circuit in self.circuits:
                     _LOGGER.debug("Circuit %s: %s", circuit["id"], circuit["name"])
 
+            # 電力フロー(毎回取得)
+            _LOGGER.debug("Fetching power flow")
             power_flow = await self._fetch_with_retry(self.client.fetch_power_flow, "fetch power flow")
+            _LOGGER.debug("Power flow: %s", power_flow)
 
-            # Fetch total energy values
-            _LOGGER.debug("Fetching total energy values")
-            totals = await self._fetch_with_retry(self.client.fetch_totals, "fetch total energy values")
-            _LOGGER.debug("Total energy values: %s", totals)
+            # 日次積算と回路別(scan_interval ごと)
+            if self._slow_fetched_at is None or now_utc - self._slow_fetched_at >= self._scan_interval:
+                _LOGGER.debug("Fetching total energy values")
+                self._totals = await self._fetch_with_retry(self.client.fetch_totals, "fetch total energy values")
+                _LOGGER.debug("Total energy values: %s", self._totals)
+
+                circuit_data = {}
+                for circuit in self.circuits:
+                    circuit_id = circuit["id"]
+                    try:
+                        _LOGGER.debug("Fetching energy for circuit %s (%s)", circuit_id, circuit["name"])
+                        kwh_value = await self._fetch_with_retry(
+                            lambda: self.client.fetch_circuit_kwh(circuit_id),
+                            f"fetch circuit {circuit_id} energy",
+                            max_retries=2,  # Fewer retries for individual circuits
+                        )
+                        circuit_data[circuit_id] = {
+                            "name": circuit["name"],
+                            "kwh": kwh_value,
+                        }
+                        _LOGGER.debug("Circuit %s (%s): %.3f kWh", circuit_id, circuit["name"], kwh_value)
+                    except Exception as err:
+                        _LOGGER.warning("Failed to fetch data for circuit %s (%s): %s", circuit_id, circuit["name"], err)
+                        # Skip this circuit instead of sending 0.0 (which could be a real value)
+                        continue
+                self._circuit_data = circuit_data
+                self._slow_fetched_at = now_utc
 
             # 料金設定は1日1回だけ取得する（失敗時は前回値を使う）
-            now_utc = datetime.now(timezone.utc)
             if (
                 not self.price_settings
                 or self._price_fetched_at is None
@@ -330,39 +362,17 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 except Exception as err:
                     _LOGGER.warning("Failed to fetch price settings: %s", err)
 
-            # Fetch per-circuit values
-            circuit_data = {}
-            for circuit in self.circuits:
-                circuit_id = circuit["id"]
-                try:
-                    _LOGGER.debug("Fetching energy for circuit %s (%s)", circuit_id, circuit["name"])
-                    kwh_value = await self._fetch_with_retry(
-                        lambda: self.client.fetch_circuit_kwh(circuit_id),
-                        f"fetch circuit {circuit_id} energy",
-                        max_retries=2,  # Fewer retries for individual circuits
-                    )
-                    circuit_data[circuit_id] = {
-                        "name": circuit["name"],
-                        "kwh": kwh_value,
-                    }
-                    _LOGGER.debug("Circuit %s (%s): %.3f kWh", circuit_id, circuit["name"], kwh_value)
-                except Exception as err:
-                    _LOGGER.warning("Failed to fetch data for circuit %s (%s): %s", circuit_id, circuit["name"], err)
-                    # Skip this circuit instead of sending 0.0 (which could be a real value)
-                    continue
-
             # Calculate last reset (today at midnight JST)
             jst = timezone(timedelta(hours=9))
             now = datetime.now(jst)
             last_reset = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
-            price_settings = self.price_settings
             result = {
-                "totals": totals,
+                "totals": self._totals,
                 "power_flow": power_flow,
-                "unit_prices": price_settings.get("unit_prices", {}),
-                "base_price": price_settings.get("base_price"),
-                "circuits": circuit_data,
+                "circuits": self._circuit_data,
+                "unit_prices": self.price_settings.get("unit_prices", {}),
+                "base_price": self.price_settings.get("base_price"),
                 "last_reset": last_reset.isoformat(),
                 "timestamp": now.isoformat(),
             }
@@ -370,8 +380,8 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
             _LOGGER.info(
                 "Successfully fetched data from AiSEG2 %s: %d total metrics, %d circuits",
                 self.client._cfg.host,
-                len(totals),
-                len(circuit_data),
+                len(self._totals),
+                len(self._circuit_data),
             )
             return result
 
@@ -433,6 +443,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = AiSeg2DataUpdateCoordinator(
         hass,
         client,
+        entry.options.get("power_interval", 30),
         entry.options.get("scan_interval", 300),
     )
 

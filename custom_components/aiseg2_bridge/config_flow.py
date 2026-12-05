@@ -7,7 +7,7 @@ from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
 
 from . import AiSeg2Client, AiSeg2Config
-from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, DEFAULT_USER, DOMAIN
+from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, CONF_POWER_INTERVAL, DEFAULT_POWER_INTERVAL, DEFAULT_USER, DOMAIN
 
 DATA_SCHEMA = vol.Schema(
     {
@@ -18,9 +18,11 @@ DATA_SCHEMA = vol.Schema(
 )
 
 OPTIONS_SCHEMA = vol.Schema(
-    {vol.Optional(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): vol.All(int, vol.Range(min=30, max=3600))}
+    {
+        vol.Optional(CONF_POWER_INTERVAL, default=DEFAULT_POWER_INTERVAL): vol.All(int, vol.Range(min=10, max=3600)),
+        vol.Optional(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): vol.All(int, vol.Range(min=30, max=3600)),
+    }
 )
-
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
@@ -63,7 +65,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_options(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
-        return self.async_show_form(step_id="options", data_schema=OPTIONS_SCHEMA)
+        return self.async_show_form(
+            step_id="options",
+            data_schema=self.add_suggested_values_to_schema(OPTIONS_SCHEMA, self._entry.options),
+        )
 
     @staticmethod
     def async_get_options_flow(config_entry):

@@ -41,7 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         for cid, cdata in circuits.items():
             ents.append(CircuitEnergySensor(coordinator, entry, host, cid, cdata["name"]))
 
-    # 電力系
+    # エネルギーフロー系
     for key, name in POWER_KEYS:
         ents.append(PowerSensor(coordinator, entry, host, key, name))
 
