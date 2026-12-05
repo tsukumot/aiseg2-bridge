@@ -172,7 +172,7 @@ class UnitPriceSensor(CoordinatorEntity, SensorEntity):
         self._host = host
         self._row = row
         self._n = n
-        self._attr_name = f"電気料金単価（{label}{n}）"
+        self._attr_name = f"料金単価（{label}{n}）"
         self._attr_unique_id = f"{DOMAIN}-{host}-unit_price_{row}_{n}"
         self.entity_id = f"sensor.aiseg2_bridge_unit_price_{row}_{n}"
 
