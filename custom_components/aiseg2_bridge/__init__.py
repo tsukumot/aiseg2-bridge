@@ -276,6 +276,7 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
             name=DOMAIN,
             update_interval=timedelta(seconds=scan_interval),
         )
+        _LOGGER.warning("update_interval=%s", self.update_interval)
 
     async def _fetch_with_retry(self, fetch_func, description: str, max_retries: int = 3, retry_delay: float = 2.0):
         """Fetch data with retry logic."""
@@ -319,6 +320,7 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
             _LOGGER.debug("Fetching power flow")
             power_flow = await self._fetch_with_retry(self.client.fetch_power_flow, "fetch power flow")
             _LOGGER.debug("Power flow: %s", power_flow)
+            _LOGGER.warning("power flow fetched: %s", power_flow)
 
             # 日次積算と回路別(scan_interval ごと)
             if self._slow_fetched_at is None or now_utc - self._slow_fetched_at >= self._scan_interval:
