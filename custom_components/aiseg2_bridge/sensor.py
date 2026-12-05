@@ -19,7 +19,12 @@ TOTAL_KEYS = [
     ("sell_kwh", "Sold Energy Today"),
     ("gen_kwh", "Generated Energy Today"),
 ]
-
+POWER_KEYS = [
+    ("solar_kw", "Solar Power"),
+    ("battery_kw", "Battery Power"),
+    ("grid_kw", "Grid Power"),
+    ("use_kw", "Power Consumption"),
+]
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
@@ -35,6 +40,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         circuits = coordinator.data.get("circuits", {})
         for cid, cdata in circuits.items():
             ents.append(CircuitEnergySensor(coordinator, entry, host, cid, cdata["name"]))
+
+    # 電力系
+    for key, name in POWER_KEYS:
+        ents.append(PowerSensor(coordinator, entry, host, key, name))
 
     # 電気料金単価
     if coordinator.data:
@@ -111,6 +120,47 @@ class CircuitEnergySensor(_Base):
         if circuit_data:
             return float(circuit_data.get("kwh", 0))
         return None
+
+
+class PowerSensor(CoordinatorEntity, SensorEntity):
+    _attr_device_class = "power"
+    _attr_native_unit_of_measurement = "kW"
+    _attr_state_class = "measurement"
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, entry: ConfigEntry, host: str, key: str, name: str):
+        super().__init__(coordinator)
+        self._host = host
+        self._key = key
+        self._attr_name = name
+        self._attr_unique_id = f"{DOMAIN}-{host}-power_{key}"
+        self.entity_id = f"sensor.aiseg2_bridge_power_{key.replace('_kw', '')}"
+
+    @property
+    def device_info(self):
+        return {"identifiers": {(DOMAIN, f"{DOMAIN}-{self._host}")}}
+
+    @property
+    def native_value(self) -> Optional[float]:
+        if not self.coordinator.data:
+            return None
+        return self.coordinator.data.get("power_flow", {}).get(self._key)
+
+    @property
+    def extra_state_attributes(self):
+        pf = (self.coordinator.data or {}).get("power_flow", {})
+        if self._key == "battery_kw":
+            return {"state": pf.get("battery_state")}
+        if self._key == "grid_kw":
+            return {"state": pf.get("grid_state")}
+        return {}
+
+    @property
+    def available(self) -> bool:
+        if not super().available:
+            return False
+        pf = (self.coordinator.data or {}).get("power_flow", {})
+        return pf.get(self._key) is not None
 
 
 class UnitPriceSensor(CoordinatorEntity, SensorEntity):
