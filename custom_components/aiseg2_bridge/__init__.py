@@ -276,7 +276,7 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
             name=DOMAIN,
             update_interval=timedelta(seconds=power_interval),
         )
-        # _LOGGER.warning("update_interval=%s", self.update_interval)
+        _LOGGER.warning("update_interval=%s", self.update_interval)
 
     async def _fetch_with_retry(self, fetch_func, description: str, max_retries: int = 3, retry_delay: float = 2.0):
         """Fetch data with retry logic."""
