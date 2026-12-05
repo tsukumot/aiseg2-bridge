@@ -19,7 +19,8 @@
       "options": {
         "title": "Options",
         "data": {
-          "scan_interval": "Update interval (sec, 30–3600)"
+          "power_interval": "Update interval of power flow values (sec, 30–3600)",
+          "scan_interval": "Update interval of other values (sec, 30–3600)"
         }
       }
     }
