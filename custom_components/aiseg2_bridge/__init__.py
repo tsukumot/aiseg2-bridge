@@ -190,35 +190,30 @@ class AiSeg2Client:
         return {"base_price": base_price, "unit_prices": unit_prices}
 
     async def fetch_power_flow(self) -> Dict[str, Any]:
-        """電力フロー画面から瞬時値(kW)と状態を取得する。"""
+        """電力フロー(瞬時値, kW)をJSON APIから取得する。"""
         await self._ensure_client()
-        r = await self._client.get("/page/electricflow/112")
+        r = await self._client.post(
+            "/data/electricflow/112/update",
+            data={"data": "{}"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
         r.raise_for_status()
-        root = html.fromstring(r.content)
+        j = r.json()
 
-        def state(box_id: str, names: list[str]) -> str:
-            classes = (root.xpath(f'//*[@id="{box_id}"]/@class') or [""])[0].split()
-            for name in names:
-                if name in classes:
-                    return name
-            return "none"
-
-        def kw(box_id: str, active: bool = True) -> Optional[float]:
-            if not active:
+        def kw(key: str) -> Optional[float]:
+            v = j.get(key)
+            if v in (None, "", "-"):
                 return None
-            vals = root.xpath(f'//*[@id="{box_id}"]//*[contains(@class, "lo-kW")]/text()')
-            return _to_float(vals[0]) if vals else None
-
-        battery_state = state("lo-battery", ["charge", "discharge"])
-        grid_state = state("lo-densen", ["buy", "sale"])
+            return _to_float(str(v))
 
         return {
-            "solar_kw": kw("lo-sun"),
-            "battery_kw": kw("lo-battery", battery_state != "none"),
-            "battery_state": battery_state,
-            "grid_kw": kw("lo-densen", grid_state != "none"),
-            "grid_state": grid_state,
-            "use_kw": kw("lo-distribution"),
+            "solar_kw": kw("lo_sun_lo_kW"),
+            "grid_kw": kw("lo_densen_lo_kW"),
+            "grid_state": j.get("lo_buy_sell"),
+            "battery_kw": kw("lo_battery_lo_kW"),
+            "battery_state": j.get("charge"),
+            "battery_soc": j.get("soc"),
+            "use_kw": kw("u_capacity"),
         }
 
     async def fetch_circuit_catalog(self) -> List[Dict[str, str]]:
