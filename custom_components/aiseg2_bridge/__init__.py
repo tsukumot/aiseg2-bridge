@@ -319,7 +319,10 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
 
             # 電力フロー(毎回取得)
             _LOGGER.debug("Fetching power flow")
-            power_flow = await self._fetch_with_retry(self.client.fetch_power_flow, "fetch power flow")
+            power_flow = await self._fetch_with_retry(
+                self.client.fetch_power_flow, "fetch power flow",
+                max_retries=1,
+            )
             _LOGGER.debug("Power flow: %s", power_flow)
 
             # 日次積算と回路別(scan_interval ごと)
