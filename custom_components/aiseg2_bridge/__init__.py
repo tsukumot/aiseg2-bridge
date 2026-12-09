@@ -143,6 +143,7 @@ class AiSeg2Client:
     async def fetch_price_settings(self) -> Dict[str, Any]:
         """電気料金設定ページから基本料金と単価を1回で取得する。"""
         await self._ensure_client()
+        self._client.cookies.clear()
         r = await self._client.get("/page/setting/initial/71112")
         r.raise_for_status()
         root = html.fromstring(r.content)
@@ -349,18 +350,20 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 self._circuit_data = circuit_data
                 self._slow_fetched_at = now_utc
 
-            # 料金設定は1日1回だけ取得する（失敗時は前回値を使う）
+            # 料金設定（成功したら1日後、失敗したら1時間後に再取得）
             if (
-                not self.price_settings
-                or self._price_fetched_at is None
-                or now_utc - self._price_fetched_at > timedelta(days=1)
+                self._price_fetched_at is None
+                or now_utc - self._price_fetched_at > self._price_interval
             ):
+                self._price_fetched_at = now_utc
                 try:
                     self.price_settings = await self._fetch_with_retry(
-                        self.client.fetch_price_settings, "fetch price settings"
+                        self.client.fetch_price_settings, "fetch price settings",
+                        max_retries=1,
                     )
-                    self._price_fetched_at = now_utc
+                    self._price_interval = timedelta(days=1)
                 except Exception as err:
+                    self._price_interval = timedelta(hours=1)
                     _LOGGER.warning("Failed to fetch price settings: %s", err)
 
             # Calculate last reset (today at midnight JST)
