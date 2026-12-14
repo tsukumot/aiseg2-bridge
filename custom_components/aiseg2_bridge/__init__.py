@@ -143,7 +143,6 @@ class AiSeg2Client:
     async def fetch_price_settings(self) -> Dict[str, Any]:
         """電気料金設定ページから基本料金と単価を1回で取得する。"""
         await self._ensure_client()
-        self._client.cookies.clear()
         r = await self._client.get("/page/setting/initial/71112")
         r.raise_for_status()
         root = html.fromstring(r.content)
