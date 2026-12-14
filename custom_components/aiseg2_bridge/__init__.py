@@ -357,7 +357,8 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 self._slow_fetched_at = now_utc
 
             # 料金設定（成功したら1日後、失敗したら1時間後に再取得）
-            if (
+            # if (
+            if False and (
                 self._price_fetched_at is None
                 or now_utc - self._price_fetched_at > self._price_interval
             ):
