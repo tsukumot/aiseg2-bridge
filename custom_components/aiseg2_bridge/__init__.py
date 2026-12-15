@@ -210,12 +210,20 @@ class AiSeg2Client:
                 return None
             return _to_float(str(v))
 
+        grid_kw = kw("lo_densen_lo_kW")
+        if grid_kw and j.get("lo_buy_sell") == 1:   # 売電
+            grid_kw = -grid_kw
+
+        battery_kw = kw("lo_battery_lo_kW")
+        if battery_kw and j.get("charge") == 0:     # 充電
+            battery_kw = -battery_kw
+
         return {
             "solar_kw": kw("lo_sun_lo_kW"),
-            "grid_kw": kw("lo_densen_lo_kW"),
-            "grid_state": j.get("lo_buy_sell"),
-            "battery_kw": kw("lo_battery_lo_kW"),
-            "battery_state": j.get("charge"),
+            "grid_kw": grid_kw,
+            "grid_state": "sell" if j.get("lo_buy_sell") == 1 else "buy",
+            "battery_kw": battery_kw,
+            "battery_state": "charge" if j.get("charge") == 0 else "discharge",
             "battery_soc": j.get("soc"),
             "use_kw": kw("u_capacity"),
         }
