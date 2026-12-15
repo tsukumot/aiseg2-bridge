@@ -261,6 +261,31 @@ class AiSeg2Client:
         vals = root.xpath('//span[@id="val_kwh"]/text()')
         return _to_float(vals[0] if vals else None)
 
+    async def fetch_consumption_pages(
+        self, circuit_count: int, day: Optional[datetime] = None
+    ) -> Dict[int, bytes]:
+        """回路別消費電力量ページ(/page/graph/583)を全ページ分取得する。"""
+        await self._ensure_client()
+        jst = timezone(timedelta(hours=9))
+        d = day or datetime.now(jst)
+
+        page_count = math.ceil(circuit_count / 10)
+        pages: Dict[int, bytes] = {}
+        for page_id in range(1, page_count + 1):
+            params = {
+                "day": [d.year, d.month, d.day],
+                "term": f"{d.year}/{d.month:02d}/{d.day:02d}",
+                "termStr": "day",
+                "id": str(page_id),
+            }
+            b64 = base64.b64encode(
+                json.dumps(params, separators=(",", ":")).encode()
+            ).decode()
+            r = await self._client.get(f"/page/graph/583?data={b64}")
+            r.raise_for_status()
+            pages[page_id] = r.content
+        return pages
+
 
 class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
     """Class to manage fetching data from AiSEG2."""
@@ -363,6 +388,9 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                         continue
                 self._circuit_data = circuit_data
                 self._slow_fetched_at = now_utc
+
+            pages = await self.client.fetch_consumption_pages(len(self.circuits))
+            _LOGGER.warning("pages: %s", {k: len(v) for k, v in pages.items()})
 
             # 料金設定（成功したら1日後、失敗したら1時間後に再取得）
             # if False and (
