@@ -346,6 +346,34 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
         )
         # _LOGGER.warning("update_interval=%s", self.update_interval)
 
+    async def _fetch_circuit_values(self) -> Dict[str, Any]:
+        """まとめ取得し、漏れた回路だけ個別取得で補完する。"""
+        try:
+            values = await self.client.fetch_consumption(len(self.circuits))
+        except Exception as err:
+            _LOGGER.warning("Failed to fetch consumption pages: %s", err)
+            return self._circuit_data  # 失敗時は前回値のまま
+
+        result: Dict[str, Any] = {}
+        missing = []
+        for circuit in self.circuits:
+            cid = circuit["id"]
+            if cid in values:
+                result[cid] = {"name": circuit["name"], "kwh": values[cid]}
+            else:
+                missing.append(circuit)
+
+        if missing:
+            _LOGGER.debug("Missing circuits, fetching individually: %s", [c["id"] for c in missing])
+        for circuit in missing:
+            cid = circuit["id"]
+            try:
+                kwh = await self.client.fetch_circuit_kwh(cid)
+                result[cid] = {"name": circuit["name"], "kwh": kwh}
+            except Exception as err:
+                _LOGGER.warning("Failed to fetch circuit %s (%s): %s", cid, circuit["name"], err)
+        return result
+
     async def _fetch_with_retry(self, fetch_func, description: str, max_retries: int = 3, retry_delay: float = 2.0):
         """Fetch data with retry logic."""
         for attempt in range(max_retries):
@@ -398,26 +426,27 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 self._totals = await self._fetch_with_retry(self.client.fetch_totals, "fetch total energy values")
                 _LOGGER.debug("Total energy values: %s", self._totals)
 
-                circuit_data = {}
-                for circuit in self.circuits:
-                    circuit_id = circuit["id"]
-                    try:
-                        _LOGGER.debug("Fetching energy for circuit %s (%s)", circuit_id, circuit["name"])
-                        kwh_value = await self._fetch_with_retry(
-                            lambda: self.client.fetch_circuit_kwh(circuit_id),
-                            f"fetch circuit {circuit_id} energy",
-                            max_retries=2,  # Fewer retries for individual circuits
-                        )
-                        circuit_data[circuit_id] = {
-                            "name": circuit["name"],
-                            "kwh": kwh_value,
-                        }
-                        _LOGGER.debug("Circuit %s (%s): %.3f kWh", circuit_id, circuit["name"], kwh_value)
-                    except Exception as err:
-                        _LOGGER.warning("Failed to fetch data for circuit %s (%s): %s", circuit_id, circuit["name"], err)
-                        # Skip this circuit instead of sending 0.0 (which could be a real value)
-                        continue
-                self._circuit_data = circuit_data
+                # circuit_data = {}
+                # for circuit in self.circuits:
+                #     circuit_id = circuit["id"]
+                #     try:
+                #         _LOGGER.debug("Fetching energy for circuit %s (%s)", circuit_id, circuit["name"])
+                #         kwh_value = await self._fetch_with_retry(
+                #             lambda: self.client.fetch_circuit_kwh(circuit_id),
+                #             f"fetch circuit {circuit_id} energy",
+                #             max_retries=2,  # Fewer retries for individual circuits
+                #         )
+                #         circuit_data[circuit_id] = {
+                #             "name": circuit["name"],
+                #             "kwh": kwh_value,
+                #         }
+                #         _LOGGER.debug("Circuit %s (%s): %.3f kWh", circuit_id, circuit["name"], kwh_value)
+                #     except Exception as err:
+                #         _LOGGER.warning("Failed to fetch data for circuit %s (%s): %s", circuit_id, circuit["name"], err)
+                #         # Skip this circuit instead of sending 0.0 (which could be a real value)
+                #         continue
+                # self._circuit_data = circuit_data
+                self._circuit_data = await self._fetch_circuit_values()
                 self._slow_fetched_at = now_utc
 
             data = await self.client.fetch_consumption(len(self.circuits))
