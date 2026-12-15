@@ -304,10 +304,7 @@ class AiSeg2Client:
             circuit_id = ids[0].strip()
             if not circuit_id:
                 continue
-            text = vals[0].text_content()
-            if not re.search(r"\d", text):
-                continue   # 数字が無い回路は結果に入れない
-            result[circuit_id] = _to_float(text)
+            result[circuit_id] = _to_float(vals[0].text_content())
         return result
 
     async def fetch_consumption(
