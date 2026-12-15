@@ -287,6 +287,39 @@ class AiSeg2Client:
             pages[page_id] = r.content
         return pages
 
+    @staticmethod
+    def parse_consumption_page(content: bytes) -> Dict[str, float]:
+        """1ページ分のHTMLから {circuitid: 値} を取り出す。"""
+
+        def has_class(name: str) -> str:
+            return f'contains(concat(" ", normalize-space(@class), " "), " {name} ")'
+
+        root = html.fromstring(content)
+        result: Dict[str, float] = {}
+        for stage in root.xpath('//*[starts-with(@id, "stage")]'):
+            ids = stage.xpath(f'.//*[{has_class("c_button")}]/@circuitid')
+            vals = stage.xpath(f'.//*[{has_class("c_value")}]')
+            if not ids or not vals:
+                continue
+            circuit_id = ids[0].strip()
+            if not circuit_id:
+                continue
+            text = vals[0].text_content()
+            if not re.search(r"\d", text):
+                continue   # 数字が無い回路は結果に入れない
+            result[circuit_id] = _to_float(text)
+        return result
+
+    async def fetch_consumption(
+        self, circuit_count: int, day: Optional[datetime] = None
+    ) -> Dict[str, float]:
+        """全ページを取得して、{circuitid: 値} にまとめる。"""
+        pages = await self.fetch_consumption_pages(circuit_count, day)
+        merged: Dict[str, float] = {}
+        for content in pages.values():
+            merged.update(self.parse_consumption_page(content))
+        return merged
+
 
 class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
     """Class to manage fetching data from AiSEG2."""
@@ -390,8 +423,8 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 self._circuit_data = circuit_data
                 self._slow_fetched_at = now_utc
 
-            pages = await self.client.fetch_consumption_pages(len(self.circuits))
-            _LOGGER.warning("pages: %s", {k: len(v) for k, v in pages.items()})
+            data = await self.client.fetch_consumption(len(self.circuits))
+            _LOGGER.warning("consumption: %s", data)
 
             # 料金設定（成功したら1日後、失敗したら1時間後に再取得）
             # if False and (
