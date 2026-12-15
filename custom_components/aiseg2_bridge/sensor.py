@@ -40,6 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         circuits = coordinator.data.get("circuits", {})
         for cid, cdata in circuits.items():
             ents.append(CircuitEnergySensor(coordinator, entry, host, cid, cdata["name"]))
+            ents.append(CircuitPowerSensor(coordinator, entry, host, cid, cdata["name"]))
 
     # エネルギーフロー系
     for key, name in POWER_KEYS:
@@ -120,6 +121,31 @@ class CircuitEnergySensor(_Base):
         if circuit_data:
             return float(circuit_data.get("kwh", 0))
         return None
+
+
+class CircuitPowerSensor(CoordinatorEntity, SensorEntity):
+    _attr_device_class = "power"
+    _attr_native_unit_of_measurement = "W"
+    _attr_state_class = "measurement"
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, entry: ConfigEntry, host: str, cid: str, cname: str):
+        super().__init__(coordinator)
+        self._host = host
+        self._cid = str(cid)
+        self._attr_name = f"{cname} 電力"
+        self._attr_unique_id = f"{DOMAIN}-{host}-c{self._cid}-power"
+        self.entity_id = f"sensor.aiseg2_bridge_c{self._cid}_power"
+
+    @property
+    def device_info(self):
+        return {"identifiers": {(DOMAIN, f"{DOMAIN}-{self._host}")}}
+
+    @property
+    def native_value(self) -> Optional[float]:
+        if not self.coordinator.data:
+            return None
+        return self.coordinator.data.get("circuit_power", {}).get(self._cid)
 
 
 class PowerSensor(CoordinatorEntity, SensorEntity):

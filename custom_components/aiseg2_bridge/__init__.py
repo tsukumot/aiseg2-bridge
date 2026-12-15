@@ -8,6 +8,7 @@ import json
 import logging
 import math
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -28,6 +29,15 @@ PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 # Regex for number extraction
 _NUM = re.compile(r"([0-9]+(?:\.[0-9]+)?)")
+
+
+def _norm(s: Optional[str]) -> str:
+    """名前の比較用: 全角半角を揃えて空白を除く。"""
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", s or ""))
+
+
+def _has_class(name: str) -> str:
+    return f'contains(concat(" ", normalize-space(@class), " "), " {name} ")'
 
 
 def _to_float(s: Optional[str]) -> float:
@@ -306,6 +316,31 @@ class AiSeg2Client:
             merged.update(self.parse_consumption_page(content))
         return merged
 
+    @staticmethod
+    def parse_power_page(content: bytes) -> Dict[str, float]:
+        """1ページ分のHTMLから {正規化した名前: 値} を取り出す。"""
+        root = html.fromstring(content)
+        result: Dict[str, float] = {}
+        for stage in root.xpath('//*[starts-with(@id, "stage")]'):
+            names = stage.xpath(f'.//*[{_has_class("c_device")}]')
+            vals = stage.xpath(f'.//*[{_has_class("c_value")}]')
+            if not names or not vals:
+                continue
+            name = _norm(names[0].text_content())
+            if name:
+                result[name] = _to_float(vals[0].text_content())
+        return result
+
+    async def fetch_circuit_power(self, circuit_count: int) -> Dict[str, float]:
+        """回路別の消費電力(W)を全ページ分取得して {正規化した名前: 値} にまとめる。"""
+        await self._ensure_client()
+        merged: Dict[str, float] = {}
+        for page_id in range(1, math.ceil(circuit_count / 10) + 1):
+            r = await self._client.get(f"/page/electricflow/1113?id={page_id}")
+            r.raise_for_status()
+            merged.update(self.parse_power_page(r.content))
+        return merged
+
 
 class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
     """Class to manage fetching data from AiSEG2."""
@@ -326,6 +361,7 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
         self._slow_fetched_at: Optional[datetime] = None
         self._totals: Dict[str, float] = {}
         self._circuit_data: Dict[str, Any] = {}
+        self._circuit_power: Dict[str, float] = {}
 
         super().__init__(
             hass,
@@ -396,7 +432,10 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
             # Fetch circuits if not already cached
             if not self.circuits:
                 _LOGGER.debug("Fetching circuit catalog from %s", self.client._cfg.host)
-                self.circuits = await self._fetch_with_retry(self.client.fetch_circuit_catalog, "fetch circuit catalog")
+                self.circuits = await self._fetch_with_retry(
+                    self.client.fetch_circuit_catalog, "fetch circuit catalog",
+                    max_retries=1,
+                )
                 _LOGGER.info("Found %d circuits on %s", len(self.circuits), self.client._cfg.host)
                 for circuit in self.circuits:
                     _LOGGER.debug("Circuit %s: %s", circuit["id"], circuit["name"])
@@ -408,6 +447,17 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 max_retries=1,
             )
             _LOGGER.debug("Power flow: %s", power_flow)
+
+            # 回路別の消費電力(毎回取得。名前で circuitid に対応づける)
+            try:
+                by_name = await self.client.fetch_circuit_power(len(self.circuits))
+                self._circuit_power = {
+                    c["id"]: by_name[_norm(c["name"])]
+                    for c in self.circuits
+                    if _norm(c["name"]) in by_name
+                }
+            except Exception as err:
+                _LOGGER.warning("Failed to fetch circuit power: %s", err)
 
             # 日次積算と回路別(scan_interval ごと)
             if self._slow_fetched_at is None or now_utc - self._slow_fetched_at >= self._scan_interval:
@@ -464,6 +514,7 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 "totals": self._totals,
                 "power_flow": power_flow,
                 "circuits": self._circuit_data,
+                "circuit_power": self._circuit_power,
                 "unit_prices": self.price_settings.get("unit_prices", {}),
                 "base_price": self.price_settings.get("base_price"),
                 "last_reset": last_reset.isoformat(),
