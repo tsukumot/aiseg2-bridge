@@ -118,28 +118,17 @@ class AiSeg2Client:
 
     async def fetch_totals(self) -> Dict[str, float]:
         """Fetch today's total energy values (kWh)."""
-        return {
-            "total_use_kwh": _to_float(
-                (await self._get_html_texts("/page/graph/52111", '//span[@id="val_kwh"]/text()'))[:1][0]
-                if (await self._get_html_texts("/page/graph/52111", '//span[@id="val_kwh"]/text()'))
-                else None
-            ),
-            "buy_kwh": _to_float(
-                (await self._get_html_texts("/page/graph/53111", '//span[@id="val_kwh"]/text()'))[:1][0]
-                if (await self._get_html_texts("/page/graph/53111", '//span[@id="val_kwh"]/text()'))
-                else None
-            ),
-            "sell_kwh": _to_float(
-                (await self._get_html_texts("/page/graph/54111", '//span[@id="val_kwh"]/text()'))[:1][0]
-                if (await self._get_html_texts("/page/graph/54111", '//span[@id="val_kwh"]/text()'))
-                else None
-            ),
-            "gen_kwh": _to_float(
-                (await self._get_html_texts("/page/graph/51111", '//span[@id="val_kwh"]/text()'))[:1][0]
-                if (await self._get_html_texts("/page/graph/51111", '//span[@id="val_kwh"]/text()'))
-                else None
-            ),
+        pages = {
+            "total_use_kwh": "/page/graph/52111",
+            "buy_kwh": "/page/graph/53111",
+            "sell_kwh": "/page/graph/54111",
+            "gen_kwh": "/page/graph/51111",
         }
+        totals: Dict[str, float] = {}
+        for key, path in pages.items():
+            texts = await self._get_html_texts(path, '//span[@id="val_kwh"]/text()')
+            totals[key] = _to_float(texts[0] if texts else None)
+        return totals
 
     async def fetch_price_settings(self) -> Dict[str, Any]:
         """電気料金設定ページから基本料金と単価を1回で取得する。"""
@@ -520,7 +509,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Test the connection
     _LOGGER.info("Testing connection to AiSEG2 at %s", config.host)
     try:
-        await client.fetch_totals()
+        await client.fetch_circuit_catalog()   # ← fetch_totals() から変更
         _LOGGER.info("Successfully connected to AiSEG2 at %s", config.host)
     except httpx.TimeoutException:
         await client.close()
