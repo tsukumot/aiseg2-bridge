@@ -133,7 +133,7 @@ class CircuitPowerSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._host = host
         self._cid = str(cid)
-        self._attr_name = f"{cname} 電力"
+        self._attr_name = f"{cname} 消費電力"
         self._attr_unique_id = f"{DOMAIN}-{host}-c{self._cid}-power"
         self.entity_id = f"sensor.aiseg2_bridge_c{self._cid}_power"
 
