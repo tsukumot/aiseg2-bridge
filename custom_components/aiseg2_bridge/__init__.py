@@ -449,9 +449,6 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 self._circuit_data = await self._fetch_circuit_values()
                 self._slow_fetched_at = now_utc
 
-            data = await self.client.fetch_consumption(len(self.circuits))
-            _LOGGER.warning("consumption: %s", data)
-
             # 料金設定（成功したら1日後、失敗したら1時間後に再取得）
             # if False and (
             if (
