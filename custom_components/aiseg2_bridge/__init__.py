@@ -334,9 +334,13 @@ class AiSeg2Client:
     async def fetch_circuit_power(self, circuit_count: int) -> Dict[str, float]:
         """回路別の消費電力(W)を全ページ分取得して {正規化した名前: 値} にまとめる。"""
         await self._ensure_client()
+
+        r = await self._client.get("/page/electricflow/1111")
+        r.raise_for_status()
+
         merged: Dict[str, float] = {}
         for page_id in range(1, math.ceil(circuit_count / 10) + 1):
-            r = await self._client.get(f"/page/electricflow/1113?id={page_id}&back_url=%2Fpage%2Felectricflow%2F111")
+            r = await self._client.get(f"/page/electricflow/1113?id={page_id}")
             r.raise_for_status()
             merged.update(self.parse_power_page(r.content))
         return merged
