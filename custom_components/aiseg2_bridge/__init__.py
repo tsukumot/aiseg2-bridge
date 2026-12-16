@@ -324,12 +324,17 @@ class AiSeg2Client:
         for stage in root.xpath('//*[starts-with(@id, "stage")]'):
             names = stage.xpath(f'.//*[{_has_class("c_device")}]')
             vals = stage.xpath(f'.//*[{_has_class("c_value")}]')
+            _LOGGER.warning(
+                "stage %s: count=%d texts=%s",
+                stage.get("id"),
+                len(vals),
+                [v.text_content() for v in vals],
+            )
             if not names or not vals:
                 continue
             name = _norm(names[0].text_content())
             if name:
                 result[name] = _to_float(vals[0].text_content())
-            _LOGGER.warning("page text: %s %s", name, vals[0].text_content())
         return result
 
     async def fetch_circuit_power(self, circuit_count: int) -> Dict[str, float]:
