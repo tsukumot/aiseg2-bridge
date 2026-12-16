@@ -9,9 +9,9 @@ AiSEG2（Panasonic製エネルギーモニター）とHome Assistantを接続す
 - 総量データ（使用量/購入量/売電量/発電量）の取得
 - 回路別の電力使用量（kWh）の取得
 - **追加：** 回路別の消費電力（W）の取得
-- **追加：** 電力フロー（電気の流れ）の各値の取得
+- **追加：** 電力フロー（電気の流れ）各値の取得
 - **追加：** 電気料金の取得（基本料金/単価）
-- **追加：** 起動/更新時のシステム負荷軽減、および高速化
+- **改善：** 起動/更新時のシステム負荷軽減、および高速化
 - エラー時の自動リトライとロバストな実行
 - Home Assistantのエネルギーダッシュボード対応
 
@@ -25,7 +25,7 @@ AiSEG2（Panasonic製エネルギーモニター）とHome Assistantを接続す
 ### HACS経由（推奨）
 
 1. HACSで「Custom repositories」を開く
-2. リポジトリURL `https://github.com/hiroaki0923/aiseg2-bridge` を追加
+2. リポジトリURL `https://github.com/tsukumot/aiseg2-bridge` を追加
 3. カテゴリで「Integration」を選択
 4. 「AiSEG2 Bridge」をインストール
 5. Home Assistantを再起動
@@ -65,6 +65,7 @@ AiSEG2（Panasonic製エネルギーモニター）とHome Assistantを接続す
 全てのセンサーは `device_class: energy` で、Home Assistantのエネルギーダッシュボードで使用できます。
 
 以下はこのフォークでの追加分になります。
+- **回路名 消費電力** - 各回路の消費電力（回路設定に応じて）
 - **Battery Power** - バッテリーから充放電されている電気
 - **Grid Power** - 電力系統から売買されている電気
 - **Power Consumption** - 使用している電気
@@ -72,7 +73,7 @@ AiSEG2（Panasonic製エネルギーモニター）とHome Assistantを接続す
 - **基本料金** - 電気料金で設定中の基本料金（JPY）
 - **料金単価（区分）** - 電気料金で設定中の料金単価の一覧（JPY/kWh）
 
-電力フローの各値は1つのJSONから取得可能で、システム負荷が低いため更新頻度は初期値60秒としています。
+消費電力と電力フローの更新間隔は共通です。（初期値60秒）
 電気料金は変動が少ないため1日1回のみ更新します。
 
 ## 開発者向け情報

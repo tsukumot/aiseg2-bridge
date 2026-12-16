@@ -329,6 +329,7 @@ class AiSeg2Client:
             name = _norm(names[0].text_content())
             if name:
                 result[name] = _to_float(vals[0].text_content())
+            _LOGGER.warning("page text: %s %s", name, vals[0].text_content())
         return result
 
     async def fetch_circuit_power(self, circuit_count: int) -> Dict[str, float]:
