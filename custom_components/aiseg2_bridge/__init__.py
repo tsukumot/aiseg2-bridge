@@ -336,7 +336,7 @@ class AiSeg2Client:
         await self._ensure_client()
         merged: Dict[str, float] = {}
         for page_id in range(1, math.ceil(circuit_count / 10) + 1):
-            r = await self._client.get(f"/page/electricflow/1113?id={page_id}&request_by_form=1")
+            r = await self._client.get(f"/page/electricflow/1113?id={page_id}&track=")
             r.raise_for_status()
             merged.update(self.parse_power_page(r.content))
         return merged
