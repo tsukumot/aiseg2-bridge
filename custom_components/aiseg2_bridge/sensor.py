@@ -46,18 +46,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     for key, name in POWER_KEYS:
         ents.append(PowerSensor(coordinator, entry, host, key, name))
 
-    # 電気料金単価
-    if coordinator.data:
-        unit_prices = coordinator.data.get("unit_prices", {})
+    async_add_entities(ents)
+
+    added = set()
+
+    def _add_price_entities():
+        data = coordinator.data or {}
+        new = []
+        unit_prices = data.get("unit_prices", {})
         for row, label in enumerate(unit_prices, start=1):
             for n in unit_prices[label]:
-                ents.append(UnitPriceSensor(coordinator, entry, host, row, label, n))
+                if (row, n) not in added:
+                    added.add((row, n))
+                    new.append(UnitPriceSensor(coordinator, entry, host, row, label, n))
+        if "base" not in added and data.get("base_price") is not None:
+            added.add("base")
+            new.append(BasePriceSensor(coordinator, entry, host))
+        if new:
+            async_add_entities(new)
 
-    # 基本料金
-    if coordinator.data and coordinator.data.get("base_price") is not None:
-        ents.append(BasePriceSensor(coordinator, entry, host))
-
-    async_add_entities(ents)
+    _add_price_entities()
+    entry.async_on_unload(coordinator.async_add_listener(_add_price_entities))
 
 
 class _Base(CoordinatorEntity, SensorEntity):

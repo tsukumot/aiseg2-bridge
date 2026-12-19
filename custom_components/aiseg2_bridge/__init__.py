@@ -483,26 +483,6 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                 self._totals = await self._fetch_with_retry(self.client.fetch_totals, "fetch total energy values")
                 _LOGGER.debug("Total energy values: %s", self._totals)
 
-                # circuit_data = {}
-                # for circuit in self.circuits:
-                #     circuit_id = circuit["id"]
-                #     try:
-                #         _LOGGER.debug("Fetching energy for circuit %s (%s)", circuit_id, circuit["name"])
-                #         kwh_value = await self._fetch_with_retry(
-                #             lambda: self.client.fetch_circuit_kwh(circuit_id),
-                #             f"fetch circuit {circuit_id} energy",
-                #             max_retries=2,  # Fewer retries for individual circuits
-                #         )
-                #         circuit_data[circuit_id] = {
-                #             "name": circuit["name"],
-                #             "kwh": kwh_value,
-                #         }
-                #         _LOGGER.debug("Circuit %s (%s): %.3f kWh", circuit_id, circuit["name"], kwh_value)
-                #     except Exception as err:
-                #         _LOGGER.warning("Failed to fetch data for circuit %s (%s): %s", circuit_id, circuit["name"], err)
-                #         # Skip this circuit instead of sending 0.0 (which could be a real value)
-                #         continue
-                # self._circuit_data = circuit_data
                 self._circuit_data = await self._fetch_circuit_values()
                 self._slow_fetched_at = now_utc
 
@@ -520,7 +500,8 @@ class AiSeg2DataUpdateCoordinator(DataUpdateCoordinator):
                     )
                     self._price_interval = timedelta(days=1)
                 except Exception as err:
-                    self._price_interval = timedelta(hours=1)
+                    self._price_interval = timedelta(minutes=10)
+                    await self.client.close()
                     _LOGGER.warning("Failed to fetch price settings: %s", err)
 
             # Calculate last reset (today at midnight JST)
